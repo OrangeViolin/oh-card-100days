@@ -1,86 +1,211 @@
+// ========== Static Data ==========
+const CARDS = Array.from({length: 100}, (_, i) => ({
+    id: i + 1,
+    image: `static/cards/card_${String(i + 1).padStart(2, '0')}.jpg`
+}));
+
+const ACHIEVEMENTS = [
+    {id: "first_step", name: "初窥门径", desc: "完成第1天练习", icon: "\u{1F331}", condition: 1},
+    {id: "week_1", name: "七日筑基", desc: "连续完成7天练习", icon: "\u{1F33F}", condition: 7},
+    {id: "half_month", name: "半月有成", desc: "完成15天练习", icon: "\u2618\uFE0F", condition: 15},
+    {id: "stage_1", name: "筑基圆满", desc: "完成第一阶段30天", icon: "\u{1F332}", condition: 30},
+    {id: "stage_2", name: "觉察深化", desc: "完成第二阶段60天", icon: "\u{1F333}", condition: 60},
+    {id: "master", name: "百日筑基", desc: "完成全部100天练习", icon: "\u{1F451}", condition: 100},
+];
+
+const LOCAL_FEEDBACKS = [
+    "感谢你今天的练习，每一次凝视都是与内心的对话。",
+    "你的觉察力在不断成长，继续保持这份对自己的关注。",
+    "今天的练习很有深度，你正在建立与内在自我更深的连接。",
+    "每一天的坚持都在为你的内在世界添砖加瓦。",
+    "你的投射展现了丰富的内心世界，继续探索吧。",
+    "你正在学会用全新的视角重新看世界，这是一份珍贵的礼物。",
+    "每张卡牌都是一面镜子，映照出你内心最真实的样子。",
+];
+
+// ========== Crypto Helper ==========
+async function hashPw(password, salt) {
+    const data = new TextEncoder().encode(salt + password);
+    const buf = await crypto.subtle.digest('SHA-256', data);
+    return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+// ========== localStorage API (replaces server) ==========
 const API = {
-    getToken() {
-        return localStorage.getItem('auth_token');
-    },
-    setToken(token) {
-        localStorage.setItem('auth_token', token);
-    },
-    clearToken() {
-        localStorage.removeItem('auth_token');
-        localStorage.removeItem('auth_username');
-    },
-    _headers() {
-        const h = {};
-        const t = this.getToken();
-        if (t) h['Authorization'] = 'Bearer ' + t;
-        return h;
+    getToken() { return localStorage.getItem('oh_token'); },
+    setToken(token) { localStorage.setItem('oh_token', token); },
+    clearToken() { localStorage.removeItem('oh_token'); localStorage.removeItem('auth_username'); },
+
+    _getUsers() { return JSON.parse(localStorage.getItem('oh_users') || '{}'); },
+    _saveUsers(u) { localStorage.setItem('oh_users', JSON.stringify(u)); },
+
+    _currentUser() {
+        const token = this.getToken();
+        if (!token) return null;
+        const users = this._getUsers();
+        return (token in users) ? token : null;
     },
 
+    _requireUser() {
+        const u = this._currentUser();
+        if (!u) throw {status: 401, message: '请先登录'};
+        return u;
+    },
+
+    _getUserData(username) {
+        const raw = localStorage.getItem('oh_data_' + username);
+        if (raw) return JSON.parse(raw);
+        return {start_date: null, current_day: 0, stars: 0, streak: 0, records: [], achievements: [], card_schedule: []};
+    },
+
+    _saveUserData(username, data) {
+        localStorage.setItem('oh_data_' + username, JSON.stringify(data));
+    },
+
+    _generateSchedule() {
+        const ids = Array.from({length: 100}, (_, i) => i + 1);
+        for (let i = ids.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [ids[i], ids[j]] = [ids[j], ids[i]];
+        }
+        return ids;
+    },
+
+    // ========== API.get / API.post (same interface as server version) ==========
     async get(url) {
         try {
-            const resp = await fetch(url, { headers: this._headers() });
-            if (resp.status === 401) {
-                this.clearToken();
-                if (typeof showAuthView === 'function') showAuthView();
-                throw new Error('请先登录');
+            if (url === '/api/me') {
+                return {username: this._requireUser()};
             }
-            if (!resp.ok) {
-                const err = await resp.json().catch(() => ({ detail: '请求失败' }));
-                throw new Error(err.detail || `HTTP ${resp.status}`);
+            if (url === '/api/progress') {
+                const u = this._requireUser(), d = this._getUserData(u);
+                const completed = d.records.length;
+                return {
+                    current_day: completed < 100 ? completed + 1 : 100,
+                    completed_days: completed, stars: d.stars, streak: d.streak,
+                    stage: completed < 30 ? 1 : (completed < 60 ? 2 : 3),
+                    achievements: d.achievements, start_date: d.start_date,
+                    has_schedule: d.card_schedule.length > 0,
+                };
             }
-            return resp.json();
+            if (url === '/api/today-card') {
+                const u = this._requireUser(), d = this._getUserData(u);
+                if (!d.card_schedule.length) { d.card_schedule = this._generateSchedule(); this._saveUserData(u, d); }
+                const day = Math.min(d.records.length + 1, 100);
+                const cardId = d.card_schedule[day - 1];
+                return {day, card: CARDS.find(c => c.id === cardId)};
+            }
+            if (url === '/api/records') {
+                return this._getUserData(this._requireUser()).records;
+            }
+            if (url.startsWith('/api/record/')) {
+                const day = parseInt(url.split('/').pop());
+                const rec = this._getUserData(this._requireUser()).records.find(r => r.day === day);
+                if (!rec) throw {status: 404, message: '未找到该天记录'};
+                return rec;
+            }
+            if (url === '/api/achievements') {
+                const d = this._getUserData(this._requireUser());
+                return ACHIEVEMENTS.map(a => ({...a, unlocked: (d.achievements || []).includes(a.id)}));
+            }
+            if (url.startsWith('/api/ai-feedback')) {
+                const p = new URLSearchParams(url.split('?')[1] || '');
+                const day = parseInt(p.get('day') || '1');
+                return {feedback: LOCAL_FEEDBACKS[day % LOCAL_FEEDBACKS.length]};
+            }
+            throw new Error('Unknown endpoint');
         } catch (e) {
-            if (e.message === 'Failed to fetch') throw new Error('无法连接服务器，请检查网络');
-            throw e;
+            if (e.status === 401) { this.clearToken(); if (typeof showAuthView === 'function') showAuthView(); }
+            throw new Error(e.message || String(e));
         }
     },
 
     async post(url, data) {
         try {
-            const resp = await fetch(url, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json', ...this._headers() },
-                body: JSON.stringify(data),
-            });
-            if (resp.status === 401) {
-                this.clearToken();
-                if (typeof showAuthView === 'function') showAuthView();
-                throw new Error('请先登录');
+            if (url === '/api/register') {
+                const users = this._getUsers();
+                if (data.username in users) throw {status: 400, message: '用户名已存在'};
+                const salt = crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + String(Math.random());
+                const hash = await hashPw(data.password, salt);
+                users[data.username] = {hash, salt, created: new Date().toISOString()};
+                this._saveUsers(users);
+                return {token: data.username, username: data.username};
             }
-            if (!resp.ok) {
-                const err = await resp.json().catch(() => ({ detail: '请求失败' }));
-                throw new Error(err.detail || `HTTP ${resp.status}`);
+            if (url === '/api/login') {
+                const users = this._getUsers();
+                const user = users[data.username];
+                if (!user) throw {status: 400, message: '用户名或密码错误'};
+                const hash = await hashPw(data.password, user.salt);
+                if (hash !== user.hash) throw {status: 400, message: '用户名或密码错误'};
+                return {token: data.username, username: data.username};
             }
-            return resp.json();
+            if (url === '/api/practice') {
+                const u = this._requireUser(), d = this._getUserData(u);
+                if (!d.start_date) d.start_date = new Date().toISOString().split('T')[0];
+                if (!d.card_schedule.length) d.card_schedule = this._generateSchedule();
+                if (d.records.find(r => r.day === data.day)) throw {status: 400, message: '该天已有记录'};
+                const card = CARDS.find(c => c.id === data.card_id);
+                d.records.push({
+                    day: data.day, card_id: data.card_id,
+                    card_image: card ? card.image : '',
+                    q_see: data.q_see, q_think: data.q_think,
+                    q_feel: data.q_feel, q_discover: data.q_discover,
+                    is_discovery: false, created_at: new Date().toISOString(),
+                });
+                d.current_day = Math.max(d.current_day || 0, data.day);
+                d.stars = (d.stars || 0) + 1;
+                const days = d.records.map(r => r.day).sort((a, b) => a - b);
+                let streak = 0;
+                for (let i = days.length - 1; i >= 0; i--) {
+                    if (days[i] === d.current_day - (days.length - 1 - i)) streak++; else break;
+                }
+                d.streak = streak;
+                if (streak > 0 && streak % 7 === 0) d.stars++;
+                if (!d.achievements) d.achievements = [];
+                for (const a of ACHIEVEMENTS) { if (!d.achievements.includes(a.id) && d.records.length >= a.condition) d.achievements.push(a.id); }
+                this._saveUserData(u, d);
+                const newAchs = ACHIEVEMENTS.filter(a => d.achievements.includes(a.id) && a.condition === d.records.length);
+                return {success: true, stars: d.stars, streak: d.streak, new_achievements: newAchs};
+            }
+            if (url === '/api/toggle-discovery') {
+                const u = this._requireUser(), d = this._getUserData(u);
+                const rec = d.records.find(r => r.day === data.day);
+                if (!rec) throw {status: 404, message: '未找到该天记录'};
+                rec.is_discovery = !rec.is_discovery;
+                this._saveUserData(u, d);
+                return {success: true, is_discovery: rec.is_discovery};
+            }
+            throw new Error('Unknown endpoint');
         } catch (e) {
-            if (e.message === 'Failed to fetch') throw new Error('无法连接服务器，请检查网络');
-            throw e;
+            if (e.status === 401) { this.clearToken(); if (typeof showAuthView === 'function') showAuthView(); }
+            throw new Error(e.message || String(e));
         }
     }
 };
 
+// ========== UI Helpers ==========
 function showError(msg) {
-    const container = document.getElementById('toast-container');
-    const toast = document.createElement('div');
-    toast.className = 'toast-msg error';
-    toast.innerHTML = `<svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg><span>${escapeHtml(msg)}</span>`;
-    container.appendChild(toast);
-    setTimeout(() => { toast.style.opacity = '0'; setTimeout(() => toast.remove(), 300); }, 3500);
+    const c = document.getElementById('toast-container');
+    const t = document.createElement('div');
+    t.className = 'toast-msg error';
+    t.innerHTML = `<svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg><span>${escapeHtml(msg)}</span>`;
+    c.appendChild(t);
+    setTimeout(() => { t.style.opacity = '0'; setTimeout(() => t.remove(), 300); }, 3500);
 }
 
 function showSuccess(msg) {
-    const container = document.getElementById('toast-container');
-    const toast = document.createElement('div');
-    toast.className = 'toast-msg success';
-    toast.innerHTML = `<svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg><span>${escapeHtml(msg)}</span>`;
-    container.appendChild(toast);
-    setTimeout(() => { toast.style.opacity = '0'; setTimeout(() => toast.remove(), 300); }, 3000);
+    const c = document.getElementById('toast-container');
+    const t = document.createElement('div');
+    t.className = 'toast-msg success';
+    t.innerHTML = `<svg width="16" height="16" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg><span>${escapeHtml(msg)}</span>`;
+    c.appendChild(t);
+    setTimeout(() => { t.style.opacity = '0'; setTimeout(() => t.remove(), 300); }, 3000);
 }
 
 function escapeHtml(str) {
-    const div = document.createElement('div');
-    div.textContent = str;
-    return div.innerHTML;
+    const d = document.createElement('div');
+    d.textContent = str;
+    return d.innerHTML;
 }
 
 function logError(context, error) {
