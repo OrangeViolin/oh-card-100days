@@ -16,12 +16,11 @@ let authMode = 'login';
 // ========== Init ==========
 document.addEventListener('DOMContentLoaded', async () => {
     injectSVGDefs();
-    setTodayDate();
     // Enter key support for auth form
-    document.getElementById('auth-username').addEventListener('keydown', e => {
-        if (e.key === 'Enter') document.getElementById('auth-password').focus();
+    document.getElementById('auth-nickname').addEventListener('keydown', e => {
+        if (e.key === 'Enter') document.getElementById('auth-phone').focus();
     });
-    document.getElementById('auth-password').addEventListener('keydown', e => {
+    document.getElementById('auth-phone').addEventListener('keydown', e => {
         if (e.key === 'Enter') doAuth();
     });
     await checkAuth();
@@ -36,7 +35,7 @@ async function checkAuth() {
     }
     try {
         const data = await API.get('/api/me');
-        enterApp(data.username);
+        enterApp(data.nickname);
     } catch {
         showAuthView();
     }
@@ -45,13 +44,15 @@ async function checkAuth() {
 function showAuthView() {
     document.querySelectorAll('.view-container').forEach(v => { v.classList.remove('active'); v.style.display = 'none'; });
     document.getElementById('app-header').style.display = 'none';
+    document.getElementById('view-guide').style.display = 'none';
     document.getElementById('view-auth').style.display = 'flex';
 }
 
-function enterApp(username) {
+function enterApp(nickname) {
     document.getElementById('view-auth').style.display = 'none';
+    document.getElementById('view-guide').style.display = 'none';
     document.getElementById('app-header').style.display = '';
-    document.getElementById('user-display').textContent = username;
+    document.getElementById('user-display').textContent = nickname || localStorage.getItem('auth_nickname') || '';
     showView('home');
     loadProgress();
 }
@@ -61,27 +62,40 @@ function switchAuthTab(mode) {
     document.getElementById('tab-login').classList.toggle('active', mode === 'login');
     document.getElementById('tab-register').classList.toggle('active', mode === 'register');
     document.getElementById('auth-submit-btn').textContent = mode === 'login' ? '登录' : '注册';
+    document.getElementById('auth-nickname').style.display = mode === 'register' ? '' : 'none';
 }
 
 async function doAuth() {
-    const username = document.getElementById('auth-username').value.trim();
-    const password = document.getElementById('auth-password').value;
-    if (!username || !password) { showError('请输入用户名和密码'); return; }
-    if (username.length < 2) { showError('用户名至少2个字符'); return; }
-    if (password.length < 4) { showError('密码至少4位'); return; }
+    const phone = document.getElementById('auth-phone').value.trim();
+    if (!phone || phone.length < 11) { showError('请输入正确的11位手机号'); return; }
+
+    let nickname = '';
+    if (authMode === 'register') {
+        nickname = document.getElementById('auth-nickname').value.trim();
+        if (!nickname || nickname.length < 2) { showError('昵称至少2个字符'); return; }
+    }
 
     const btn = document.getElementById('auth-submit-btn');
     btn.disabled = true;
 
     try {
         const url = authMode === 'login' ? '/api/login' : '/api/register';
-        const data = await API.post(url, { username, password });
+        const payload = authMode === 'login' ? { phone } : { phone, nickname };
+        const data = await API.post(url, payload);
         API.setToken(data.token);
         localStorage.setItem('auth_username', data.username);
-        showSuccess(authMode === 'login' ? '登录成功' : '注册成功，欢迎加入！');
-        document.getElementById('auth-username').value = '';
-        document.getElementById('auth-password').value = '';
-        enterApp(data.username);
+        localStorage.setItem('auth_nickname', data.nickname);
+
+        document.getElementById('auth-nickname').value = '';
+        document.getElementById('auth-phone').value = '';
+
+        if (authMode === 'register') {
+            showSuccess('注册成功，欢迎加入！');
+            showGuide(data.nickname);
+        } else {
+            showSuccess('登录成功');
+            enterApp(data.nickname);
+        }
     } catch (e) {
         showError(e.message);
     } finally {
@@ -95,7 +109,19 @@ function logout() {
     showAuthView();
 }
 
-// ========== SVG & Date ==========
+// ========== Guide ==========
+function showGuide(nickname) {
+    document.getElementById('view-auth').style.display = 'none';
+    document.getElementById('guide-welcome-name').textContent = nickname + '，开启你的百日筑基之旅';
+    document.getElementById('view-guide').style.display = 'flex';
+}
+
+function dismissGuide() {
+    document.getElementById('view-guide').style.display = 'none';
+    enterApp(localStorage.getItem('auth_nickname'));
+}
+
+// ========== SVG ==========
 function injectSVGDefs() {
     const svg = document.querySelector('.progress-ring');
     if (svg) {
@@ -112,12 +138,6 @@ function injectSVGDefs() {
         defs.appendChild(gradient);
         svg.insertBefore(defs, svg.firstChild);
     }
-}
-
-function setTodayDate() {
-    const now = new Date();
-    const el = document.getElementById('today-date');
-    if (el) el.textContent = `${now.getMonth() + 1}月${now.getDate()}日`;
 }
 
 // ========== View Navigation ==========
@@ -318,7 +338,7 @@ async function getAiFeedback(day, text) {
         feedbackEl.textContent = data.feedback;
     } catch (e) {
         logError('getAiFeedback', e);
-        feedbackEl.textContent = '感谢你今天的练习，每一次凝视都是与内心孩童的对话。';
+        feedbackEl.textContent = '感谢你今天的练习，每一次凝视都是与内心的对话。';
     }
 }
 
@@ -329,6 +349,25 @@ function showLoading(msg) {
 }
 function hideLoading() {
     document.getElementById('loading-overlay').classList.remove('open');
+}
+
+// ========== Data Export ==========
+async function exportData() {
+    try {
+        const data = await API.get('/api/export');
+        const blob = new Blob([JSON.stringify(data, null, 2)], {type: 'application/json'});
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `oh-card-${data.nickname || 'data'}-${new Date().toISOString().split('T')[0]}.json`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showSuccess('数据已导出');
+    } catch (e) {
+        showError('导出失败: ' + e.message);
+    }
 }
 
 // ========== History ==========
@@ -355,7 +394,6 @@ async function loadHistory() {
                 <div class="history-item-header">
                     <span class="history-day-badge">Day ${r.day}</span>
                     <div style="display:flex;align-items:center;gap:8px">
-                        <span style="font-size:0.75rem;color:#fbbf24">${r.created_at ? r.created_at.substring(0, 10) : ''}</span>
                         <button class="discovery-btn" onclick="event.stopPropagation();toggleDiscovery(${r.day})" title="标记为重要发现">
                             ${r.is_discovery ? '\u2B50' : '\u2606'}
                         </button>
@@ -374,9 +412,9 @@ function showRecordDetail(record) {
     document.getElementById('modal-title').textContent = '第 ' + record.day + ' 天';
     const imgContainer = document.getElementById('modal-card-img');
     if (record.card_image) {
-        imgContainer.innerHTML = `<img src="${escapeHtml(record.card_image)}" class="modal-card-thumb" onerror="this.parentElement.innerHTML='<div style=\\'font-size:2rem;opacity:0.3\\'>&#x1F9D2;</div>'">`;
+        imgContainer.innerHTML = `<img src="${escapeHtml(record.card_image)}" class="modal-card-thumb" onerror="this.parentElement.innerHTML='<div style=\\'font-size:2rem;opacity:0.3\\'>&#x1F3B4;</div>'">`;
     } else {
-        imgContainer.innerHTML = `<div style="width:96px;aspect-ratio:3/4;border-radius:12px;background:#fffbeb;display:flex;align-items:center;justify-content:center;font-size:2rem;opacity:0.3">&#x1F9D2;</div>`;
+        imgContainer.innerHTML = `<div style="width:96px;aspect-ratio:3/4;border-radius:12px;background:#fffbeb;display:flex;align-items:center;justify-content:center;font-size:2rem;opacity:0.3">&#x1F3B4;</div>`;
     }
     const answersEl = document.getElementById('modal-answers');
     const questions = [

@@ -22,10 +22,58 @@
                 <button class="auth-tab" id="tab-register" onclick="switchAuthTab('register')">注册</button>
             </div>
             <div id="auth-form">
-                <input id="auth-username" class="auth-input" type="text" placeholder="用户名（2-20字符）" maxlength="20" autocomplete="username">
-                <input id="auth-password" class="auth-input" type="password" placeholder="密码（至少4位）" maxlength="50" autocomplete="current-password">
+                <input id="auth-nickname" class="auth-input" type="text" placeholder="昵称（2-20字符）" maxlength="20" style="display:none">
+                <input id="auth-phone" class="auth-input" type="tel" placeholder="手机号" maxlength="11" autocomplete="tel">
                 <button id="auth-submit-btn" class="auth-submit" onclick="doAuth()">登录</button>
             </div>
+        </div>
+    </div>
+
+    <!-- Guide View (shown after registration) -->
+    <div id="view-guide" class="guide-container" style="display:none">
+        <div class="guide-card">
+            <div class="guide-welcome">
+                <div style="font-size:3rem;margin-bottom:8px">&#x1F3B4;</div>
+                <h1>欢迎加入百日筑基</h1>
+                <p id="guide-welcome-name"></p>
+            </div>
+
+            <div class="guide-section">
+                <h2 class="guide-section-title">&#127775; 你将收获</h2>
+                <div class="guide-item"><strong>自我认知：</strong>通过100天的练习，你将更深入地了解自己的内心世界，发现自己的情绪、需求和动机。</div>
+                <div class="guide-item"><strong>解决问题的能力：</strong>通过持续的反思和行动，你将提升自己解决问题的能力，更好地应对生活和工作中的挑战。</div>
+                <div class="guide-item"><strong>内在稳定基础：</strong>通过100天的练习，你将建立内在的稳定基础，提升自我认知和解决问题的能力，实现自我成长和心灵提升。</div>
+                <div class="guide-item"><strong>自助能力：</strong>通过100天的练习，你将培养自助能力，让你在面对挑战时能够更加从容和自信。</div>
+            </div>
+
+            <div class="guide-section">
+                <h2 class="guide-section-title">&#127919; 练习意义</h2>
+                <div class="guide-item"><strong>自我觉察：</strong>通过每天的觉察练习，帮助你更好地了解自己的内心世界，发现自己的情绪、需求和动机。</div>
+                <div class="guide-item"><strong>自我成长：</strong>通过持续的反思和行动，帮助你不断提升自我，解决生活和工作中的问题。</div>
+                <div class="guide-item"><strong>自助能力：</strong>通过100天的练习，培养你的自助能力，让你在面对挑战时能够更加从容和自信。</div>
+            </div>
+
+            <div class="guide-section">
+                <h2 class="guide-section-title">&#128214; 如何使用</h2>
+                <div class="guide-steps">
+                    <div class="guide-step"><span class="step-num">1</span><span>每天打开应用，点击卡牌翻牌</span></div>
+                    <div class="guide-step"><span class="step-num">2</span><span>静心观察卡牌画面</span></div>
+                    <div class="guide-step"><span class="step-num">3</span><span>依次回答四个问题：你看到什么、你想到什么、你感受到什么、你有什么发现</span></div>
+                    <div class="guide-step"><span class="step-num">4</span><span>提交完成今日练习，查看觉察反馈</span></div>
+                </div>
+                <div class="guide-stages">
+                    <div class="guide-stage-item"><span class="stage-dot"></span>第1-30天：筑基初期</div>
+                    <div class="guide-stage-item"><span class="stage-dot"></span>第31-60天：觉察深化</div>
+                    <div class="guide-stage-item"><span class="stage-dot"></span>第61-100天：整合应用</div>
+                </div>
+            </div>
+
+            <div class="guide-contact">
+                <p>有任何问题，随时联系我</p>
+                <p class="wechat-id">微信号：furong196499472</p>
+            </div>
+
+            <button class="auth-submit" onclick="dismissGuide()" style="margin-top:8px">开始练习</button>
         </div>
     </div>
 
@@ -49,6 +97,9 @@
                     </button>
                 </nav>
                 <span id="user-display" class="user-badge"></span>
+                <button class="nav-btn" onclick="exportData()" title="导出数据">
+                    <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                </button>
                 <button class="nav-btn" onclick="logout()" title="退出登录">
                     <svg width="18" height="18" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>
                 </button>
@@ -83,7 +134,6 @@
         <div class="glass-card p-5 mb-5">
             <div class="today-header">
                 <h2>第 <span id="today-day">1</span> 天</h2>
-                <span class="date" id="today-date"></span>
             </div>
             <div id="card-area" class="card-area" onclick="drawCard()">
                 <div id="card-back" class="card-face card-back-face">

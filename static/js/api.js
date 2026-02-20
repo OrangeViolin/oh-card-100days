@@ -23,18 +23,11 @@ const LOCAL_FEEDBACKS = [
     "每张卡牌都是一面镜子，映照出你内心最真实的样子。",
 ];
 
-// ========== Crypto Helper ==========
-async function hashPw(password, salt) {
-    const data = new TextEncoder().encode(salt + password);
-    const buf = await crypto.subtle.digest('SHA-256', data);
-    return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
-}
-
 // ========== localStorage API (replaces server) ==========
 const API = {
     getToken() { return localStorage.getItem('oh_token'); },
     setToken(token) { localStorage.setItem('oh_token', token); },
-    clearToken() { localStorage.removeItem('oh_token'); localStorage.removeItem('auth_username'); },
+    clearToken() { localStorage.removeItem('oh_token'); localStorage.removeItem('auth_username'); localStorage.removeItem('auth_nickname'); },
 
     _getUsers() { return JSON.parse(localStorage.getItem('oh_users') || '{}'); },
     _saveUsers(u) { localStorage.setItem('oh_users', JSON.stringify(u)); },
@@ -71,11 +64,14 @@ const API = {
         return ids;
     },
 
-    // ========== API.get / API.post (same interface as server version) ==========
+    // ========== API.get / API.post ==========
     async get(url) {
         try {
             if (url === '/api/me') {
-                return {username: this._requireUser()};
+                const u = this._requireUser();
+                const users = this._getUsers();
+                const nickname = (users[u] && users[u].nickname) || u;
+                return {username: u, nickname: nickname};
             }
             if (url === '/api/progress') {
                 const u = this._requireUser(), d = this._getUserData(u);
@@ -113,6 +109,32 @@ const API = {
                 const day = parseInt(p.get('day') || '1');
                 return {feedback: LOCAL_FEEDBACKS[day % LOCAL_FEEDBACKS.length]};
             }
+            if (url === '/api/export') {
+                const u = this._requireUser();
+                const d = this._getUserData(u);
+                const users = this._getUsers();
+                const nickname = (users[u] && users[u].nickname) || u;
+                return {phone: u, nickname: nickname, data: d};
+            }
+            if (url === '/api/export-all') {
+                const users = this._getUsers();
+                const allData = {};
+                for (const phone of Object.keys(users)) {
+                    const d = this._getUserData(phone);
+                    allData[phone] = {
+                        nickname: users[phone].nickname || phone,
+                        phone: phone,
+                        registered: users[phone].created,
+                        completed_days: d.records.length,
+                        stars: d.stars,
+                        streak: d.streak,
+                        start_date: d.start_date,
+                        records: d.records,
+                        achievements: d.achievements
+                    };
+                }
+                return allData;
+            }
             throw new Error('Unknown endpoint');
         } catch (e) {
             if (e.status === 401) { this.clearToken(); if (typeof showAuthView === 'function') showAuthView(); }
@@ -124,20 +146,16 @@ const API = {
         try {
             if (url === '/api/register') {
                 const users = this._getUsers();
-                if (data.username in users) throw {status: 400, message: '用户名已存在'};
-                const salt = crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + String(Math.random());
-                const hash = await hashPw(data.password, salt);
-                users[data.username] = {hash, salt, created: new Date().toISOString()};
+                if (data.phone in users) throw {status: 400, message: '该手机号已注册'};
+                users[data.phone] = {nickname: data.nickname, created: new Date().toISOString()};
                 this._saveUsers(users);
-                return {token: data.username, username: data.username};
+                return {token: data.phone, username: data.phone, nickname: data.nickname};
             }
             if (url === '/api/login') {
                 const users = this._getUsers();
-                const user = users[data.username];
-                if (!user) throw {status: 400, message: '用户名或密码错误'};
-                const hash = await hashPw(data.password, user.salt);
-                if (hash !== user.hash) throw {status: 400, message: '用户名或密码错误'};
-                return {token: data.username, username: data.username};
+                const user = users[data.phone];
+                if (!user) throw {status: 400, message: '该手机号未注册'};
+                return {token: data.phone, username: data.phone, nickname: user.nickname};
             }
             if (url === '/api/practice') {
                 const u = this._requireUser(), d = this._getUserData(u);

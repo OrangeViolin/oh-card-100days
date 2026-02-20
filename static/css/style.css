@@ -449,6 +449,63 @@ header nav {
     .progress-ring-wrapper { width: 64px; height: 64px; }
 }
 
+/* ========== Guide Page ========== */
+.guide-container {
+    min-height: 100vh;
+    display: flex; align-items: flex-start; justify-content: center;
+    padding: 24px 16px 40px; overflow-y: auto;
+}
+.guide-card {
+    background: rgba(255,255,255,0.9);
+    backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+    border: 1px solid rgba(251,191,36,0.15);
+    border-radius: 24px; padding: 32px 24px;
+    width: 100%; max-width: 420px;
+    box-shadow: 0 8px 40px rgba(180,120,40,0.12);
+}
+.guide-welcome { text-align: center; margin-bottom: 24px; }
+.guide-welcome h1 { font-size: 1.25rem; font-weight: 700; color: #92400e; margin-bottom: 8px; }
+.guide-welcome p { font-size: 0.875rem; color: #b45309; }
+.guide-section { margin-bottom: 20px; }
+.guide-section-title { font-size: 1rem; font-weight: 700; color: #92400e; margin-bottom: 12px; }
+.guide-item {
+    background: rgba(254,243,199,0.3);
+    border-radius: 12px; padding: 12px 14px;
+    font-size: 0.85rem; color: #78350f; line-height: 1.6;
+}
+.guide-item + .guide-item { margin-top: 8px; }
+.guide-item strong { color: #92400e; }
+.guide-steps { display: flex; flex-direction: column; gap: 10px; }
+.guide-step {
+    display: flex; align-items: flex-start; gap: 12px;
+    font-size: 0.85rem; color: #78350f; line-height: 1.5;
+}
+.step-num {
+    display: flex; align-items: center; justify-content: center;
+    width: 24px; height: 24px; flex-shrink: 0;
+    border-radius: 50%; background: linear-gradient(135deg, #fbbf24, #f97316);
+    color: white; font-size: 0.75rem; font-weight: 700;
+}
+.guide-stages {
+    margin-top: 14px; padding: 12px 14px;
+    background: rgba(254,243,199,0.3); border-radius: 12px;
+}
+.guide-stage-item {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 0.8rem; color: #92400e; padding: 4px 0;
+}
+.stage-dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: linear-gradient(135deg, #fbbf24, #f97316); flex-shrink: 0;
+}
+.guide-contact {
+    text-align: center; margin: 20px 0 4px;
+    padding: 16px; background: rgba(254,243,199,0.4);
+    border-radius: 14px;
+}
+.guide-contact p { font-size: 0.85rem; color: #92400e; }
+.guide-contact .wechat-id { font-weight: 700; color: #d97706; font-size: 1rem; margin-top: 6px; }
+
 /* ========== Scrollbar ========== */
 ::-webkit-scrollbar { width: 4px; }
 ::-webkit-scrollbar-thumb { background: #fbbf24; border-radius: 4px; }
