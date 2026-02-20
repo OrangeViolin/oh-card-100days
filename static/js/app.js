@@ -23,6 +23,11 @@ document.addEventListener('DOMContentLoaded', async () => {
     document.getElementById('auth-phone').addEventListener('keydown', e => {
         if (e.key === 'Enter') doAuth();
     });
+    // Admin mode: add ?admin to URL to show export button
+    if (new URLSearchParams(window.location.search).has('admin')) {
+        const btn = document.getElementById('export-btn');
+        if (btn) btn.style.display = '';
+    }
     await checkAuth();
 });
 
@@ -351,20 +356,20 @@ function hideLoading() {
     document.getElementById('loading-overlay').classList.remove('open');
 }
 
-// ========== Data Export ==========
-async function exportData() {
+// ========== Admin Data Export ==========
+async function exportAllData() {
     try {
-        const data = await API.get('/api/export');
+        const data = await API.get('/api/export-all');
         const blob = new Blob([JSON.stringify(data, null, 2)], {type: 'application/json'});
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
         a.href = url;
-        a.download = `oh-card-${data.nickname || 'data'}-${new Date().toISOString().split('T')[0]}.json`;
+        a.download = `oh-card-全部学员数据-${new Date().toISOString().split('T')[0]}.json`;
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);
         URL.revokeObjectURL(url);
-        showSuccess('数据已导出');
+        showSuccess('全部学员数据已导出');
     } catch (e) {
         showError('导出失败: ' + e.message);
     }
